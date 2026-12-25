@@ -11,39 +11,51 @@ Live demo: https://jrequiroso.github.io/text-formatter/
 - Unicode formatter with multiple style variants
 - Text editor mode with selection-based formatting
 - Case presets for common naming and sentence styles
-- Undo/redo support for editor changes
+- Undo/redo support for editor changes, one step per typed word
 - Keyboard shortcuts for bold/italic typing mode in the editor
 - Straight-quotes action for replacing curly single and double quotes
 - Convert-Markdown action for converting Markdown emphasis into Unicode styles
 - Remove-format action for selected text or full text reset
-- Light and dark theme toggle (stored in session storage)
+- Light and dark theme toggle that follows the system theme until you change it
+- Text, theme, and open tab saved in the browser (local storage)
+- Layouts for desktop, tablet, and phone
 - One-click copy for each formatted output and editor content
 
 ## Usage
 
-Use the **Text Formatter** tab when you want full-output previews. Type or paste
-plain text once, then copy the Unicode variant you need.
+Use the **Quick styles** tab to see your text in every style. Type or paste text
+once, then choose **Copy** on the style you need, or **Edit this** to continue in
+the editor.
 
-Use the **Text Editor** tab when you want to edit a longer block in place:
+Use the **Editor** tab for longer text. The toolbar and the word count stay in
+view while the text scrolls.
 
-- Highlight text, then choose a Unicode style to apply it only to the selection.
-- Use case presets to convert selected text, or the full editor text when no
-  text is selected.
-- Use **Remove Format** to normalize styled Unicode text back to plain text.
-- Use **Straight Quotes** to replace curly single and double quotes with straight
-  quotes.
-- Use **Convert Markdown** to clean pasted Markdown into readable text, convert
-  Markdown emphasis to Unicode bold/italic styles, and preserve line breaks.
-- Use undo/redo to move through editor changes.
+- Select text, then choose a style to apply it to the selection. Choose the same
+  style again to remove it.
+- With no text selected, choose a style to type in it. Choose it again, or press
+  Escape, to stop.
+- Press Ctrl+B, Ctrl+I, or Ctrl+U (Command on a Mac) for bold, italic, or underline.
+- Combine **Strikethrough** and **Underline** with each other and with any letter style.
+- **Case** and **Clean up** change the selected text, or all text when nothing is
+  selected. Presets that join words, such as `snake_case`, convert each line
+  separately.
+- **Remove Format** turns styled text back into plain text.
+- **Straight Quotes** replaces curly single and double quotes with straight quotes.
+- **Convert Markdown** turns pasted Markdown into readable text. It converts bold,
+  italic, and strikethrough to Unicode styles, and keeps line breaks, code, and
+  URLs exact.
+- **Undo** reverses any change, including **Clear**.
 
 ## Project Structure
 
 - `index.html`: app shell and Vue templates
 - `formatter-core.js`: shared Unicode transform and case-preset logic
+- `formatter-storage.js`: saved text, theme, and tab, with a fallback when storage is blocked
+- `formatter-history.js`: editor undo/redo history
 - `main.js`: Vue app state and editor interactions
 - `package.json`: test script configuration
 - `style.css`: theme and layout styles
-- `test/formatter-core.test.js`: unit tests for happy and unhappy paths
+- `test/`: unit tests for happy and unhappy paths
 
 ## Run Locally
 
@@ -92,7 +104,17 @@ as a static site.
 
 - Unicode styling is character-map based and may render differently by platform
   or font.
-- Some Unicode styles do not have native digit equivalents.
+- Some styles have no digits. Dark Bubble and Squared have capital letters only.
+- Accented letters are styled as a base letter plus its accent.
+- Screen readers may skip styled letters or read them one by one, and searching for
+  the normal word may not find them. Use styles on short parts of a text.
+
+### Add a style
+
+1. In `formatter-core.js`, add a character map to `variants`, or a combining mark to
+   `lineStyles`.
+2. Add its name to a group in `styleGroups`. The menu and Quick styles read from there.
+3. Run `npm test`. It checks that every character exists and converts back to plain text.
 
 ## License
 

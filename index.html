@@ -2,118 +2,187 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content">
+    <meta name="description" content="Convert plain text into bold, italic, script, and other Unicode styles you can paste anywhere.">
     <title>Text Formatter by John Req</title>
     <link rel="stylesheet" href="style.css">
-    <script src="https://unpkg.com/vue@3.5.13/dist/vue.global.prod.js"></script>
+    <script
+        src="https://unpkg.com/vue@3.5.13/dist/vue.global.prod.js"
+        integrity="sha384-W/1Fp/LgAYO/oTn9Gs+PbeWuMuq1eQCnUMPCeg8POmMYchhzxctjEqtbiCIxDOON"
+        crossorigin="anonymous"
+    ></script>
 </head>
 <body>
-    <div id="app">
-        <header>
+    <noscript>Text Formatter needs JavaScript to run.</noscript>
+    <div id="app" v-cloak>
+        <header :class="{ 'is-writing': isWriting }">
             <h1>Text Formatter</h1>
-            <button type="button" @click="toggleTheme">
-                {{ theme === 'dark' ? 'Dark' : 'Light' }}
+            <div class="tabs" role="tablist" aria-label="Tools" @keydown="handleTabKeydown">
+                <button
+                    type="button"
+                    role="tab"
+                    v-for="tab in tabs"
+                    :key="tab.id"
+                    :id="`tab-${tab.id}`"
+                    :aria-selected="active_tab === tab.id"
+                    :aria-controls="`${tab.id}-panel`"
+                    :tabindex="active_tab === tab.id ? 0 : -1"
+                    @click="active_tab = tab.id"
+                >{{ tab.label }}</button>
+            </div>
+            <button type="button" class="outlined theme-toggle" @click="toggleTheme">
+                {{ theme === 'dark' ? 'Light mode' : 'Dark mode' }}
             </button>
         </header>
 
-        <div id="tab-controls-container">
-            <button type="button" class="tab" :class="{ active: active_tab === 'formatter' }" @click="active_tab = 'formatter'">Text Formatter</button>
-            <button type="button" class="tab" :class="{ active: active_tab === 'editor' }" @click="active_tab = 'editor'">Text Editor</button>
-        </div>
-
-        <div id="text-formatter-container" v-if="active_tab === 'formatter'">
-            <div id="text-formatter-input-container">
-                <textarea v-model="input" spellcheck="false" placeholder="Type something..."></textarea>
-            </div>
-
-            <div class="output" v-for="(variant, name) in variants" :key="name">
-                <div class="variant-header">
-                    <h5 :title="name">{{ transform(name, variant) }}</h5>
-                    <button type="button" @click="copyToClipboard(formattedVariants[name], name)">
-                        {{ copied === name ? 'Copied!' : 'Copy' }}
-                    </button>
+        <!-- Text boxes use autocomplete="off" because browsers refill them by position on reopen,
+             which can swap their text. The app restores each one from its own storage key. -->
+        <!-- v-show keeps each tab's selection, scroll position, and undo state. -->
+        <main id="formatter-panel" class="quick-styles" role="tabpanel" aria-labelledby="tab-formatter" v-show="active_tab === 'formatter'">
+            <div class="quick-input">
+                <textarea
+                    ref="quickInput"
+                    v-model="input"
+                    autocomplete="off"
+                    spellcheck="false"
+                    aria-label="Text to format"
+                    placeholder="Type or paste text to see it in every style"
+                ></textarea>
+                <div class="input-footer">
+                    <span>{{ countLabel(input) }}</span>
+                    <button type="button" class="outlined" v-if="!input && clearedInput" @click="restoreInput">Undo clear</button>
+                    <button type="button" class="outlined" v-else :disabled="!input" @click="clearInput">Clear</button>
                 </div>
-                <pre>{{ formattedVariants[name] }}</pre>
             </div>
-        </div>
 
-        <div id="text-editor-container" v-if="active_tab === 'editor'">
-            <div class="editor-split">
-                <aside class="editor-section editor-left">
-                    <section class="editor-group">
-                        <h3 class="section-title">Unicode Styles</h3>
-                        <div class="toolbar">
-                            <button
-                                type="button"
-                                class="text-format"
-                                v-for="(map, name) in variants"
-                                :key="name"
-                                :value="name"
-                                @click="applyStyleToSelection(name)"
-                            >
-                                {{ transform(name, map) }}
-                            </button>
-                        </div>
-                    </section>
-
-                    <section class="editor-group">
-                        <h3 class="section-title">Case Presets</h3>
-                        <div class="toolbar">
-                            <button
-                                type="button"
-                                class="text-format"
-                                v-for="(preset, name) in casePresets"
-                                :key="name"
-                                @click="applyCasePreset(name)"
-                            >
-                                {{ name }}
-                            </button>
-                        </div>
-                    </section>
-
-                    <section class="editor-group">
-                        <h3 class="section-title">Actions</h3>
-                        <div class="editor-actions">
-                            <button type="button" @click="copyToClipboard(editor_input, null, true)">
-                                {{ editorCopied ? 'Copied!' : 'Copy' }}
-                            </button>
-                            <button type="button" class="text-format" @click="removeFormatFromSelection">Remove Format</button>
-                            <button type="button" class="text-format" @click="replaceCurlyQuotesInEditor">Straight Quotes</button>
-                            <button type="button" class="text-format" @click="cleanMarkdownInEditor">Convert Markdown</button>
-                            <button type="button" class="text-format" :disabled="!canUndo" @click="undoEditor">Undo</button>
-                            <button type="button" class="text-format" :disabled="!canRedo" @click="redoEditor">Redo</button>
-                            <button type="button" class="text-format danger" @click="resetFormatting">Reset all</button>
-                        </div>
-                    </section>
-                </aside>
-
-                <section class="editor-section editor-right">
-                    <h3 class="section-title">Editor</h3>
-                    <div class="scope-hint" aria-live="polite">
-                        <p class="scope-hint-line">{{ editorSelectionHint }}</p>
-                        <p class="scope-hint-line">{{ editorTypingHint }}</p>
+            <div class="outputs">
+                <section class="output" v-for="name in styleNames" :key="name">
+                    <h2>{{ name }} <span v-if="isCapitalsOnly(name)">(capitals only)</span></h2>
+                    <p :class="{ sample: !input }">{{ previewText(name) }}</p>
+                    <div class="output-actions">
+                        <button type="button" class="outlined" :disabled="!input" :aria-label="`Copy ${name}`" @click="copyCard(name)">
+                            {{ copyLabel(name) }}
+                        </button>
+                        <button type="button" class="outlined" :disabled="!input" :aria-label="`Edit ${name}`" @click="editCard(name)">Edit this</button>
+                        <button
+                            type="button"
+                            class="outlined"
+                            v-if="isLongInput"
+                            :aria-expanded="expandedCards.includes(name)"
+                            :aria-label="`Show all of ${name}`"
+                            @click="toggleCard(name)"
+                        >{{ expandedCards.includes(name) ? 'Show less' : 'Show all' }}</button>
                     </div>
-                    <textarea
-                        ref="editorTextarea"
-                        class="long-editor"
-                        v-model="editor_input"
-                        @beforeinput="handleEditorBeforeInput"
-                        @keydown="handleEditorKeydown"
-                        @input="handleEditorInput"
-                        @select="updateSelectionFromEvent"
-                        @mouseup="updateSelectionFromEvent"
-                        @keyup="updateSelectionFromEvent"
-                        spellcheck="false"
-                        placeholder="Type and highlight text, then apply style."
-                        cols="40"
-                    ></textarea>
                 </section>
             </div>
-        </div>
+        </main>
+
+        <main id="editor-panel" class="editor" role="tabpanel" aria-labelledby="tab-editor" v-show="active_tab === 'editor'">
+            <!-- Preventing mousedown keeps the text selected, and the phone keyboard open, while a tool is used. -->
+            <div class="toolbar" ref="toolbar" role="toolbar" aria-label="Formatting" @mousedown.prevent>
+                <button type="button" aria-label="Bold" :title="`Bold (${modifierKey}B)`" :aria-pressed="activeTypingStyle === 'Bold (Sans)'" @click="useStyle('Bold (Sans)')">{{ styled('B', 'Bold (Sans)') }}</button>
+                <button type="button" aria-label="Italic" :title="`Italic (${modifierKey}I)`" :aria-pressed="activeTypingStyle === 'Italic (Sans)'" @click="useStyle('Italic (Sans)')">{{ styled('I', 'Italic (Sans)') }}</button>
+                <button type="button" aria-label="Underline" :title="`Underline (${modifierKey}U)`" :aria-pressed="activeTypingStyle === 'Underline'" @click="useStyle('Underline')">{{ styled('U', 'Underline') }}</button>
+                <button
+                    type="button"
+                    class="wide-only"
+                    v-if="lastStyle"
+                    :aria-label="`Last used: ${lastStyle}`"
+                    :title="`Last used: ${lastStyle}`"
+                    :aria-pressed="activeTypingStyle === lastStyle"
+                    @click="useStyle(lastStyle)"
+                >{{ styled(isCapitalsOnly(lastStyle) ? 'AA' : 'Aa', lastStyle) }}</button>
+                <button
+                    type="button"
+                    v-for="menu in menus"
+                    :key="menu.id"
+                    :class="menu.className"
+                    :aria-label="menu.ariaLabel"
+                    :aria-expanded="openMenu === menu.id"
+                    aria-controls="tool-menu"
+                    @click="toggleMenu(menu.id, $event)"
+                >{{ menu.label }}</button>
+                <span class="spacer wide-only"></span>
+                <button type="button" class="wide-only" :disabled="!history.canUndo" @click="undoEditor">Undo</button>
+                <button type="button" class="wide-only" :disabled="!history.canRedo" @click="redoEditor">Redo</button>
+                <button type="button" class="outlined wide-only" :disabled="!editor_input" @click="copyEditor">Copy all</button>
+            </div>
+
+            <div
+                id="tool-menu"
+                ref="menu"
+                class="menu"
+                v-if="openMenu"
+                :style="{ left: `${menuLeft}px` }"
+                @mousedown.prevent
+                @keydown.esc.stop="closeMenu(true)"
+            >
+                <template v-if="openMenu === 'style'">
+                    <div class="menu-group" role="group" v-for="(names, group) in styleGroups" :key="group" :aria-label="group">
+                        <h2>{{ group }}</h2>
+                        <button
+                            type="button"
+                            v-for="name in names"
+                            :key="name"
+                            :aria-label="name"
+                            :aria-pressed="activeTypingStyle === name"
+                            @click="runTool(() => useStyle(name))"
+                        >{{ styleLabel(name) }}</button>
+                    </div>
+                </template>
+                <div class="menu-group" role="group" aria-label="Case" v-else-if="openMenu === 'case'">
+                    <button type="button" v-for="(preset, name) in casePresets" :key="name" @click="runTool(() => applyCasePreset(name))">{{ name }}</button>
+                </div>
+                <div class="menu-group" role="group" aria-label="Tools" v-else>
+                    <template v-if="openMenu === 'more'">
+                        <button type="button" :disabled="!history.canUndo" @click="runTool(undoEditor)">Undo</button>
+                        <button type="button" :disabled="!history.canRedo" @click="runTool(redoEditor)">Redo</button>
+                        <button type="button" :disabled="!editor_input" @click="runTool(copyEditor)">Copy all</button>
+                    </template>
+                    <button type="button" @click="runTool(removeFormat)">Remove Format</button>
+                    <button type="button" @click="runTool(replaceCurlyQuotesInEditor)">Straight Quotes</button>
+                    <button type="button" @click="runTool(cleanMarkdownInEditor)">Convert Markdown</button>
+                </div>
+            </div>
+
+            <textarea
+                ref="editorTextarea"
+                v-model="editor_input"
+                @beforeinput="handleEditorBeforeInput"
+                @compositionstart="handleCompositionStart"
+                @compositionend="handleCompositionEnd"
+                @keydown="handleEditorKeydown"
+                @input="handleEditorInput"
+                @select="updateSelection"
+                @focus="isWriting = true"
+                @blur="isWriting = false"
+                autocomplete="off"
+                spellcheck="false"
+                aria-label="Editor text"
+                placeholder="Type or paste text, select part of it, then choose a style."
+            ></textarea>
+
+            <div class="editor-footer" @mousedown.prevent>
+                <span>{{ editorStatus }}</span>
+                <span class="spacer"></span>
+                <button type="button" :disabled="!editor_input" @click="clearEditor">Clear</button>
+                <button type="button" class="phone-only" v-if="isWriting" @click="$refs.editorTextarea.blur()">Done</button>
+            </div>
+
+            <div class="notice-area" role="status">
+                <div class="notice" v-if="notice" @mousedown.prevent>
+                    <span>{{ notice.text }}</span>
+                    <button type="button" v-if="notice.canUndo" @click="undoEditor">Undo</button>
+                </div>
+            </div>
+        </main>
+
+        <p class="visually-hidden" role="status">{{ copyStatus }}</p>
     </div>
 
     <script src="formatter-core.js"></script>
     <script src="formatter-storage.js"></script>
+    <script src="formatter-history.js"></script>
     <script src="main.js"></script>
 </body>
 </html>
